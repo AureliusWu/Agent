@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AlertTriangle, Check, Clipboard, Info, Server, ShieldCheck } from 'lucide-react'
 import type { BuildInfo } from '../../buildInfo'
 import type { BuildManifest } from '../../buildInfoModel'
@@ -18,11 +18,17 @@ function componentId(manifest: BuildManifest | null, component: keyof BuildManif
 }
 
 export function AboutPanel({ buildInfo, apiOnline, apiAddress, workspace }: Props) {
-  const [copied, setCopied] = useState(false)
+  const [copyStatus, setCopyStatus] = useState<'idle' | 'copying' | 'copied' | 'failed'>('idle')
   const source = buildInfo.desktop || buildInfo.react
   const consistencyLabel = buildInfo.consistency.status === 'consistent'
     ? '构建一致'
     : buildInfo.consistency.status === 'mismatch' ? '构建不一致' : '构建信息读取中'
+
+  useEffect(() => {
+    if (copyStatus !== 'copied') return
+    const timer = window.setTimeout(() => setCopyStatus('idle'), 1800)
+    return () => window.clearTimeout(timer)
+  }, [copyStatus])
 
   async function copyDiagnostics() {
     const diagnostics = [
@@ -53,9 +59,13 @@ export function AboutPanel({ buildInfo, apiOnline, apiAddress, workspace }: Prop
       `API地址: ${apiAddress}`,
       `工作区: ${workspace || '未打开'}`,
     ].join('\n')
-    await navigator.clipboard.writeText(diagnostics)
-    setCopied(true)
-    window.setTimeout(() => setCopied(false), 1800)
+    setCopyStatus('copying')
+    try {
+      await navigator.clipboard.writeText(diagnostics)
+      setCopyStatus('copied')
+    } catch {
+      setCopyStatus('failed')
+    }
   }
 
   return <section className="content-panel">
@@ -100,7 +110,11 @@ export function AboutPanel({ buildInfo, apiOnline, apiAddress, workspace }: Prop
       <IdentityPanel />
     </div>
     <div className="about-actions">
-      <button className="primary" onClick={copyDiagnostics}>{copied ? <Check size={15} /> : <Clipboard size={15} />}{copied ? '已复制构建信息' : '复制构建信息'}</button>
+      <button className="primary" disabled={copyStatus === 'copying'} onClick={copyDiagnostics}>
+        {copyStatus === 'copied' ? <Check size={15} /> : <Clipboard size={15} />}
+        {copyStatus === 'copied' ? '已复制构建信息' : copyStatus === 'copying' ? '正在复制' : '复制构建信息'}
+      </button>
+      {copyStatus === 'failed' && <span role="status">复制失败，请重试。</span>}
       <span className="secondary"><Server size={15} />{apiOnline ? '司忆核心在线' : '司忆核心离线'}</span>
       <span className="secondary"><ShieldCheck size={15} />不包含密钥与令牌</span>
     </div>
