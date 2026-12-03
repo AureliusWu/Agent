@@ -4,7 +4,7 @@
 [![Version](https://img.shields.io/github/v/tag/AureliusWu/Agent?sort=semver&style=flat-square&label=version)](https://github.com/AureliusWu/Agent/tags) [![Build](https://github.com/AureliusWu/Agent/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/AureliusWu/Agent/actions/workflows/ci.yml) [![Last commit](https://img.shields.io/github/last-commit/AureliusWu/Agent?style=flat-square)](https://github.com/AureliusWu/Agent/commits/main)
 <!-- project-badges:end -->
 
-当前版本：`17.0.2`。这是 Windows PC 桌面端补丁候选；版本状态见下方证据，不代表已安装或正式发行。
+当前版本：`17.0.2`。Windows x64 安装包已按限定验收范围发布，见 [v17.0.2 Release](https://github.com/AureliusWu/Agent/releases/tag/v17.0.2)。已发布的构建与当前源码不是同一个概念；真实模型、实体语音设备和人工签收未纳入该次验收。
 
 司忆是一个面向本地文件与工作区任务的桌面 Agent，重点是任务拆解、受控工具执行、持久任务、验证与可恢复文件操作。
 
@@ -41,7 +41,7 @@ Windows PowerShell：
 
 - `当前版本：x.y.z` 是作品集同步会读取的机器入口，请保留该格式。
 - 版本事实源：`VERSION`。
-- 当前交付状态：`docs/17.0.2/RELEASE_STATUS.json`。
+- 源码候选阶段记录：`docs/17.0.2/RELEASE_STATUS.json`；实际发行及其源码、安装包与验收证据，以对应的 GitHub Release 为准。
 - 当前版本说明：`docs/17.0.2/RELEASE_NOTES.md`。
 - [任务可信执行实施计划](docs/17.0.0/IMPLEMENTATION_PLAN.md)。
 - 历史版本、实验、审计和验收继续留在 `docs/`，不要回填进 README。
