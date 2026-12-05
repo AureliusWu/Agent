@@ -25,15 +25,20 @@
 
 ## 开发与验证
 
-Windows PowerShell：
+在 Windows 上使用 Python 3.12、Node.js 22 和 PowerShell。首次开发时先安装桌面前端锁定的依赖。打包或验证原生壳还需 Rust 和 Windows 构建工具。
 
 ```powershell
+Push-Location desktop/frontend
+npm ci
+Pop-Location
 .\scripts\dev.ps1
 .\scripts\test.ps1
 .\scripts\eval.ps1
 .\scripts\smoke-sidecar.ps1
 .\scripts\build-desktop.ps1
 ```
+
+开发脚本从 `siyi/requirements.lock` 安装后端依赖，并用 [环境模板](siyi/.env.example) 创建缺失的本地配置。持续集成见 [Windows CI](.github/workflows/ci.yml)。
 
 ## AI / 维护者入口
 
