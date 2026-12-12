@@ -106,7 +106,7 @@ export function RecentConversationList({ conversations, active, onSelect, onRena
     <div className="recent-list">
       {conversations.length === 0 && <p className="sidebar-empty">暂无对话</p>}
       {conversations.map(item => <div className={active?.id === item.id ? 'recent-item active' : 'recent-item'} key={item.id}>
-        <button type="button" className="recent-main" onClick={() => { closeMenu(); onSelect(item) }}>
+        <button type="button" className="recent-main" title={item.title} aria-current={active?.id === item.id ? 'true' : undefined} onClick={() => { closeMenu(); onSelect(item) }}>
           <MessageSquare size={16} />
           <span>{item.title}</span>
           <time>{conversationTime(item.updated_at)}</time>

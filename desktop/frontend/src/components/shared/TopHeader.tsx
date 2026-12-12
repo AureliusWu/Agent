@@ -124,7 +124,7 @@ export function TopHeader({ sidebarExpanded, rightPanelOpen = false, onToggleSid
 
   return <header ref={rootRef} className="top-header window-header" aria-label="司忆窗口工具栏">
     <nav className="window-app-navigation" aria-label="应用菜单">
-      <button type="button" className="window-toolbar-icon" onClick={onToggleSidebar} title={sidebarExpanded ? '收起侧边栏' : '打开侧边栏'} aria-label={sidebarExpanded ? '收起侧边栏' : '打开侧边栏'} aria-expanded={sidebarExpanded}><PanelLeft size={17} strokeWidth={1.7} /></button>
+      <button type="button" className="window-toolbar-icon" onClick={onToggleSidebar} title={sidebarExpanded ? '收起侧边栏' : '打开侧边栏'} aria-label={sidebarExpanded ? '收起侧边栏' : '打开侧边栏'} aria-expanded={sidebarExpanded} aria-controls="siyi-sidebar"><PanelLeft size={17} strokeWidth={1.7} /></button>
       <button type="button" className="window-toolbar-icon" onClick={onNewConversation} title="新建会话" aria-label="新建会话"><MessageCirclePlus size={17} strokeWidth={1.7} /></button>
       <div className="window-menu-anchor">
         <button ref={appTriggerRef} type="button" className="window-menu-trigger" aria-haspopup="menu" aria-expanded={openMenu === 'application'} aria-controls="window-application-menu" onClick={() => toggleMenu('application')} onKeyDown={event => { if (event.key === 'ArrowDown') { event.preventDefault(); setOpenMenu('application') } }}>应用</button>
