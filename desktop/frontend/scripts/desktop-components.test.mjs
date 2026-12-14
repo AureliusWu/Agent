@@ -206,6 +206,19 @@ console.log('Production API/sidecar restart/readiness/SSE and Files component te
 const { TopHeader } = await import('../src/components/shared/TopHeader.tsx')
 const header = renderToStaticMarkup(createElement(TopHeader, { sidebarExpanded: false, onToggleSidebar() {}, onToggleSummary() {}, onNewConversation() {}, onNavigate() {} }))
 assert.match(header, /aria-label="打开右侧工作台"[^>]*aria-expanded="false"[^>]*aria-controls="siyi-right-workbench"/, 'the workbench toggle remains visible even while the panel is collapsed')
+assert.match(header, /aria-label="打开侧边栏"[^>]*aria-expanded="false"[^>]*aria-controls="siyi-sidebar"/)
+const { CollapsibleSidebar } = await import('../src/components/shared/CollapsibleSidebar.tsx')
+const conversation = { id: 1, title: 'synthetic title', updated_at: '2026-10-22T08:00:00Z' }
+const sidebarProps = {
+  view: 'chat', conversations: [conversation], active: conversation,
+  buildInfo: { consistency: {}, react: { build_time: '2026-10-22T08:00:00Z' } },
+}
+const sidebar = open => renderToStaticMarkup(createElement(CollapsibleSidebar, { ...sidebarProps, open }))
+assert.match(sidebar(false), /<aside id="siyi-sidebar"[^>]* inert=""/, 'collapsed navigation must not leave invisible Tab stops')
+const visibleSidebar = sidebar(true)
+assert.doesNotMatch(visibleSidebar, / inert=/)
+assert.match(visibleSidebar, /aria-current="page"[^>]*class="active"/)
+assert.match(visibleSidebar, /class="recent-main" title="synthetic title" aria-current="true"/)
 const expandedHeader = renderToStaticMarkup(createElement(TopHeader, { sidebarExpanded: false, rightPanelOpen: true, onToggleSidebar() {}, onToggleSummary() {}, onNewConversation() {}, onNavigate() {} }))
 assert.match(expandedHeader, /aria-label="收起右侧工作台"[^>]*aria-expanded="true"/)
 for (const label of ['打开侧边栏', '新建会话', '最小化', '最大化', '关闭窗口']) assert.ok(header.includes(`aria-label="${label}"`), `custom titlebar retains ${label}`)
