@@ -5,8 +5,11 @@ export function highlightSegments(text: string, terms: string[]): HighlightSegme
   if (!normalized.length) return [{ text, matched: false }]
   const escaped = normalized.map(term => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).sort((a, b) => b.length - a.length)
   const pattern = new RegExp(`(${escaped.join('|')})`, 'gi')
-  return text.split(pattern).filter(Boolean).map(part => ({
-    text: part,
-    matched: normalized.some(term => part.toLocaleLowerCase('zh-CN') === term.toLocaleLowerCase('zh-CN')),
-  }))
+  // The single capture puts each hit at an odd index, including adjacent hits.
+  // Keep those indices before dropping empty gaps; no second case-fold or term scan.
+  const segments: HighlightSegment[] = []
+  for (const [index, part] of text.split(pattern).entries()) {
+    if (part) segments.push({ text: part, matched: index % 2 === 1 })
+  }
+  return segments
 }
