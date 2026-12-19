@@ -143,12 +143,11 @@ export function useAgentChat(active: Conversation | null, refreshConversations: 
   const runningTaskRef = useConversationRef<string | null>(scope, null)
   const sessionApprovalTokensRef = useConversationRef<string[]>(scope, [])
   const voiceSessionRef = useConversationRef<{ id: string } | null>(scope, null)
+  const preparingSend = useConversationRef<symbol | null>(scope, null)
   const conversationLoadRef = useConversationRef(scope, new LatestRequest())
   const recoveryLoadRef = useConversationRef(scope, new LatestRequest())
-  const endRef = useRef<HTMLDivElement>(null)
   const tts = useTtsPlayback()
 
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [messages, pending, recoverable])
   useEffect(() => () => controllerRef.current?.abort(), [controllerRef])
   // The global catalog is loaded once; any error setter is fenced to the loading conversation.
   // oxlint-disable-next-line react-hooks/exhaustive-deps
@@ -267,7 +266,13 @@ export function useAgentChat(active: Conversation | null, refreshConversations: 
     conversationLoadRef.current.begin()
     recoveryLoadRef.current.begin()
     controllerRef.current?.abort()
-    void tts.interrupt(runningTaskRef.current)
+    preparingSend.current = null
+    const previousTask = runningTaskRef.current
+    void tts.interrupt(previousTask).catch(() => {
+      // An offline core on startup has no current task to stop. A reset must
+      // still release local playback and clear this conversation immediately.
+      if (previousTask) setError(current => current || '未能确认上一个任务的朗读已停止。')
+    })
     window.dispatchEvent(new Event('siyi:voice-stop'))
     void api('/api/voice/stop', { method: 'POST', body: '{}' }).catch(() => undefined)
     setMessages([])
@@ -541,8 +546,22 @@ export function useAgentChat(active: Conversation | null, refreshConversations: 
       await refreshQueue(active.id).catch(() => undefined)
       return
     }
-    if (busy) return
-    await tts.interrupt(runningTaskRef.current)
+    if (busy || preparingSend.current) return
+    // The backend can take several frames to acknowledge the interruption.
+    // Fence double submissions without treating this wait as a queued task.
+    const attempt = Symbol()
+    preparingSend.current = attempt
+    try {
+      await tts.interrupt(runningTaskRef.current)
+      if (preparingSend.current !== attempt) return
+    } catch {
+      if (preparingSend.current === attempt && scope.accepts(owner) && (!existingTaskId || targetRef.current === target)) {
+        setError('未能确认朗读已停止，本次请求尚未发送。请检查本地核心后重试。')
+      }
+      return
+    } finally {
+      if (preparingSend.current === attempt) preparingSend.current = null
+    }
     if (!scope.accepts(owner) || (existingTaskId && targetRef.current !== target)) return
     const taskId = existingTaskId || crypto.randomUUID()
     const controller = new AbortController()
@@ -554,7 +573,7 @@ export function useAgentChat(active: Conversation | null, refreshConversations: 
     setPendingReview(null)
     if (!approvedActions.length) {
       setMessages(old => [...old, { role: 'user', content, task_id: taskId, created_at: new Date().toISOString() }])
-      setInput('')
+      setInput(current => current === content ? '' : current)
     }
     try {
       const tokens = [...new Set([...sessionApprovalTokensRef.current, ...approvedActions])]
@@ -798,7 +817,7 @@ export function useAgentChat(active: Conversation | null, refreshConversations: 
   function rejectPending() { return abandonTask(pendingVisible ? pendingReview?.taskId : null) }
 
   function approve(action: PendingAction, approvalScope: 'once'|'task'|'session' = 'once') {
-    if (!scope.accepts(owner) || targetRef.current !== target || busy || active?.permission_mode === 'readonly' || !pendingVisible
+    if (!scope.accepts(owner) || targetRef.current !== target || busy || preparingSend.current || active?.permission_mode === 'readonly' || !pendingVisible
       || !pendingReview || !pending.some(item => item.approval_key === action.approval_key)) return
     if (approvalScope === 'session') sessionApprovalTokensRef.current = [...new Set([...sessionApprovalTokensRef.current, action.approval_key])]
     const lastUser = [...messages].reverse().find(item => item.role === 'user')?.content || '继续执行已确认操作'
@@ -821,7 +840,7 @@ export function useAgentChat(active: Conversation | null, refreshConversations: 
   return {
     messages, setMessages, input, setInput, busy, error, setError, pending, commands,
     context, verification, usage, queued, runtimeEvents, runningTaskId, stopState, recoverable, selectedCheckpoint, workspaceDrift, uncertainOperation, reasoningEffort, preferredModel, lastBoundVoiceSessionId, reviewStatus,
-    endRef, loadConversation, resetConversation, send, steer, promoteQueued, cancelQueued, stopTask, resumeTask, abandonRecovery, rejectPending,
+    loadConversation, resetConversation, send, steer, promoteQueued, cancelQueued, stopTask, resumeTask, abandonRecovery, rejectPending,
     setSelectedCheckpoint, setReasoningEffort, setPreferredModel, approve, compactContext, interruptTts, acceptVoiceTranscription, discardVoiceTranscription,
   }
 }

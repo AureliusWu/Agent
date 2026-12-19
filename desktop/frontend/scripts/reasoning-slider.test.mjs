@@ -13,7 +13,7 @@ registerHooks({
     if (specifier === 'lucide-react') return { shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(['ArrowUp', 'ChevronDown', 'Gauge', 'LockKeyhole', 'Plus', 'RotateCcw', 'Send', 'Sparkles', 'Square', 'X', 'Zap'].map(name => `export const ${name}="${name}";`).join(''))}` }
     if (specifier === '../api') return { shortCircuit: true, url: 'data:text/javascript,export const api=(...args)=>globalThis.reasoningTest.api(...args);export class ApiError extends Error{};export const streamTaskEvents=()=>{throw new Error("unexpected stream")};' }
     if (specifier.endsWith('/commandRegistry')) return { shortCircuit: true, url: 'data:text/javascript,export const loadCommandCatalog=async()=>[];export const executeLocalCommand=async()=>false;' }
-    if (specifier === './useTtsPlayback') return { shortCircuit: true, url: 'data:text/javascript,export const useTtsPlayback=()=>({interrupt:async()=>{}});' }
+    if (specifier === './useTtsPlayback') return { shortCircuit: true, url: 'data:text/javascript,export const useTtsPlayback=()=>({interrupt:async()=>globalThis.reasoningTest.interrupt?.()});' }
     if (specifier === './VoiceChatContext') return { shortCircuit: true, url: 'data:text/javascript,export const useVoiceChat=()=>null;' }
     if (['./AttachmentMenu', './VoiceInputControl', '../settings/PermissionMenu'].includes(specifier)) {
       const name = specifier.split('/').at(-1)
@@ -172,3 +172,34 @@ assert.equal(reasoningSliderKeyValue('Enter', 'low'), null)
   }
 }
 console.log('Reasoning slider: discrete real API values, keyboard/Home/End, reset, accessibility, model/provider changes, busy close and synthetic task serialization passed')
+
+// A delayed or rejected desktop interruption precedes task submission.
+{
+  globalThis.window = new EventTarget()
+  const chat = harness(() => useAgentChat({ id: 21, workspace: 'synthetic' }, noop, noop), {}, false)
+  chat.interrupt = async () => { throw new Error('offline') }
+  chat.render().resetConversation()
+  await new Promise(resolve => setImmediate(resolve))
+  chat.render().setInput('keep this draft')
+  await chat.render().send()
+  assert.equal(chat.render().input, 'keep this draft')
+  assert.match(chat.render().error, /尚未发送/)
+  assert.equal(chat.requests.filter(request => request.url === '/api/tasks').length, 0)
+  const pause = Promise.withResolvers()
+  chat.interrupt = () => pause.promise
+  const first = chat.render().send()
+  const second = chat.render().send()
+  chat.render().setInput('my next draft')
+  pause.resolve()
+  await Promise.all([first, second])
+  assert.equal(chat.requests.filter(request => request.url === '/api/tasks').length, 1)
+  assert.equal(chat.render().input, 'my next draft')
+  const pending = Promise.withResolvers()
+  chat.interrupt = () => pending.promise
+  const stale = chat.render().send()
+  chat.render().resetConversation()
+  pending.resolve()
+  await stale
+  assert.equal(chat.requests.filter(request => request.url === '/api/tasks').length, 1, 'reset cancels the pending submission')
+}
+console.log('Interrupted, concurrent and reset submissions preserve drafts and never replay')

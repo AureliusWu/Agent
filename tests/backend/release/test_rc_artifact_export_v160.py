@@ -22,6 +22,14 @@ spec.loader.exec_module(exporter)
 COMMIT = "a" * 40
 
 
+@pytest.fixture(name="tmp_path")
+def artifact_test_root(tmp_path_factory):
+    # Receipt tests extract an entire candidate below a second evidence tree.
+    # Omit the test name from the temporary path to fit legacy Windows limits.
+    # Keep the complete archive paths and a fresh directory for every case.
+    return tmp_path_factory.mktemp("n")
+
+
 def put(root, name, content):
     path = root / name
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -265,7 +273,7 @@ def test_exact_notice_roundtrips_only_after_full_byte_validation(tmp_path, prefi
     put(tmp_path, "build/v1601-evidence/accepted/rc-bundle.json",
         json.dumps({"synthetic_fixture": True, "notice": asset}).encode())
     archive = transport_zip(tmp_path, tmp_path / "synthetic-notice.zip")
-    received = tmp_path / "build/v1601-evidence/notice-input"
+    received = tmp_path / "build/v1601-evidence/in"
     exporter.receive_archive(tmp_path, archive, received, COMMIT)
     assert (received / name).read_bytes() == synthetic_public_notice
 
@@ -284,7 +292,7 @@ def test_self_consistent_changed_notice_is_rejected_by_file_zip_and_import(tmp_p
     archive = transport_zip(tmp_path, tmp_path / "changed-notice.zip", entries=entries)
     with pytest.raises(ValueError):
         exporter.validate_archive(archive, COMMIT)
-    expanded = tmp_path / "build/v1601-evidence/changed-input"
+    expanded = tmp_path / "build/v1601-evidence/in"
     with zipfile.ZipFile(archive) as source:
         source.extractall(expanded)  # All entries are this test's fixed safe paths.
     with pytest.raises(ValueError):

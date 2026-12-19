@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import base64
 import json
+import os
 import uuid
 from pathlib import Path
 
@@ -382,3 +384,66 @@ def test_native_recovery_supports_chinese_and_non_bmp_names(tmp_path: Path):
     result = undo(tmp_path, changed)
     assert result["success"], result
     assert (tmp_path / path).read_text(encoding="utf-8") == "original"
+
+
+def test_deep_workspace_can_write_and_undo_with_retained_evidence(tmp_path: Path):
+    # The user's file and the final manifest fit. The original internal names
+    # would take 278 to 283 UTF-16 units for a workspace of this length.
+    root = tmp_path / ("w" * max(1, 186 - len(str(tmp_path).encode("utf-16-le")) // 2))
+    root.mkdir()
+    target = root / "note.txt"
+    target.write_text("original", encoding="utf-8")
+    change = write(root, target.name, "agent edit", task="deep-workspace")
+    assert target.read_text(encoding="utf-8") == "agent edit"
+    record = manifest(root, change)
+    assert record.is_file()
+    result = undo(root, change)
+    assert result["success"], result
+    assert target.read_text(encoding="utf-8") == "original"
+    assert json.loads(record.read_text(encoding="utf-8"))["recovery"]["status"] == "restored"
+    assert (record.parent / "0.bak").read_text(encoding="utf-8") == "original"
+    retained = [p for p in record.parent.iterdir() if p.name not in {"manifest.json", "0.bak"}]
+    assert len(retained) == 1
+    assert retained[0].read_text(encoding="utf-8") == "agent edit"
+
+
+def test_manifest_collision_preserves_existing_file_and_last_valid_record(tmp_path: Path, monkeypatch):
+    nonce = uuid.uuid4()
+    monkeypatch.setattr(file_recovery.uuid, "uuid4", lambda: nonce)
+    temporary = file_recovery._journal_path(tmp_path, f".manifest-{nonce.hex}.tmp", "m", nonce)
+    temporary.write_text("owned by another write", encoding="utf-8")
+    record = tmp_path / "manifest.json"
+    record.write_text("{}", encoding="utf-8")
+    with pytest.raises(FileExistsError):
+        file_recovery.write_manifest(tmp_path, {"new": True})
+    assert temporary.read_text(encoding="utf-8") == "owned by another write"
+    assert record.read_text(encoding="utf-8") == "{}"
+
+
+def test_manifest_serialization_failure_cleans_own_temporary_only(tmp_path: Path):
+    record = tmp_path / "manifest.json"
+    record.write_text("{}", encoding="utf-8")
+    with pytest.raises(TypeError):
+        file_recovery.write_manifest(tmp_path, {"invalid": object()})
+    assert list(tmp_path.iterdir()) == [record]
+    assert record.read_text(encoding="utf-8") == "{}"
+
+
+def test_journal_path_counts_utf16_units_and_keeps_full_nonce(tmp_path: Path):
+    nonce = uuid.uuid4()
+    name = f".manifest-{nonce.hex}.tmp"
+    # Non-BMP characters count twice in a Windows filename. Check both sides
+    # of the boundary without relying on the host registry's long path policy.
+    prefix = Path(tmp_path.anchor) / ("\U0001f4c1" * 10)
+    room = 259 - len(str(prefix / name).encode("utf-16-le")) // 2
+    folder = prefix.with_name(prefix.name + "x" * room)
+    assert file_recovery._journal_path(folder, name, "m", nonce) == folder / name
+    longer = folder.with_name(folder.name + "x")
+    candidate = file_recovery._journal_path(longer, name, "m", nonce)
+    assert candidate.parent == longer
+    if os.name == "nt":
+        assert candidate.name.startswith(".m-")
+        assert base64.urlsafe_b64decode(candidate.name[3:] + "==") == nonce.bytes
+        assert len(str(candidate).encode("utf-16-le")) // 2 < 260
+    else:
+        assert candidate.name == name
