@@ -1,4 +1,5 @@
-import ReactMarkdown from 'react-markdown'
+import { memo } from 'react'
+import ReactMarkdown, { type Components } from 'react-markdown'
 import { TerminalSquare } from 'lucide-react'
 import adminAvatar from '../../assets/admin-avatar.svg'
 import { CHARACTER_ASSETS } from '../../characterAssets'
@@ -14,7 +15,15 @@ function messageTime(value?: string): string {
   return date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })
 }
 
-export function MessageItem({ message }: { message: Message }) {
+// Keep the link component identity across streamed edits so focused downloads
+// and in-flight requests survive Markdown updates.
+const markdownComponents: Components = {
+  a: ({ href = '', children }) => <AuthenticatedArtifactLink key={href} href={href}>{children}</AuthenticatedArtifactLink>,
+}
+const MessageMarkdown = memo(ReactMarkdown)
+const MessageReasoning = memo(ReasoningTimeline)
+
+export const MessageItem = memo(function MessageItem({ message }: { message: Message }) {
   const isAdmin = message.role === 'user'
   const isSystem = message.role === 'system'
   const name = isSystem ? '本地指令' : isAdmin ? '管理员' : '夏目心'
@@ -26,13 +35,11 @@ export function MessageItem({ message }: { message: Message }) {
         <strong>{name}</strong>
         {message.created_at && <time>{messageTime(message.created_at)}</time>}
       </header>
-      {message.reasoning && <ReasoningTimeline content={message.reasoning} />}
-      <div className="message-document"><ReactMarkdown components={{
-        a: ({ href = '', children }) => <AuthenticatedArtifactLink href={href}>{children}</AuthenticatedArtifactLink>,
-      }}>{message.content}</ReactMarkdown></div>
+      {message.reasoning && <MessageReasoning content={message.reasoning} />}
+      <div className="message-document"><MessageMarkdown components={markdownComponents}>{message.content}</MessageMarkdown></div>
       {artifacts.length > 0 && <div className="message-artifacts">
         {artifacts.map(artifact => <ArtifactDownloadCard key={artifact.artifactId} artifact={artifact} />)}
       </div>}
     </div>
   </article>
-}
+})

@@ -145,10 +145,8 @@ export function useAgentChat(active: Conversation | null, refreshConversations: 
   const voiceSessionRef = useConversationRef<{ id: string } | null>(scope, null)
   const conversationLoadRef = useConversationRef(scope, new LatestRequest())
   const recoveryLoadRef = useConversationRef(scope, new LatestRequest())
-  const endRef = useRef<HTMLDivElement>(null)
   const tts = useTtsPlayback()
 
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [messages, pending, recoverable])
   useEffect(() => () => controllerRef.current?.abort(), [controllerRef])
   // The global catalog is loaded once; any error setter is fenced to the loading conversation.
   // oxlint-disable-next-line react-hooks/exhaustive-deps
@@ -821,7 +819,7 @@ export function useAgentChat(active: Conversation | null, refreshConversations: 
   return {
     messages, setMessages, input, setInput, busy, error, setError, pending, commands,
     context, verification, usage, queued, runtimeEvents, runningTaskId, stopState, recoverable, selectedCheckpoint, workspaceDrift, uncertainOperation, reasoningEffort, preferredModel, lastBoundVoiceSessionId, reviewStatus,
-    endRef, loadConversation, resetConversation, send, steer, promoteQueued, cancelQueued, stopTask, resumeTask, abandonRecovery, rejectPending,
+    loadConversation, resetConversation, send, steer, promoteQueued, cancelQueued, stopTask, resumeTask, abandonRecovery, rejectPending,
     setSelectedCheckpoint, setReasoningEffort, setPreferredModel, approve, compactContext, interruptTts, acceptVoiceTranscription, discardVoiceTranscription,
   }
 }

@@ -37,7 +37,7 @@ const { PermissionMenu } = await import('../src/components/settings/PermissionMe
 const { ModelReasoningMenu } = await import('../src/components/tasks/ModelReasoningMenu.tsx')
 const noop = () => {}
 const props = {
-  messages: [], pending: [], runtimeEvents: [], input: '', busy: false, stopState: 'idle', error: '', mode: 'ask', reasoningEffort: 'auto', preferredModel: '', defaultModel: 'deepseek-flash', modelOptions: ['deepseek-flash'], hasConversation: true, workspace: '', workspaceOptions: [], orchestrationMode: 'single', queuedItems: [], commands: [], verification: null, usage: null, context: null, recoverable: null, selectedCheckpoint: null, workspaceDrift: false, uncertainOperation: false, endRef: { current: null },
+  messages: [], pending: [], runtimeEvents: [], input: '', busy: false, stopState: 'idle', error: '', mode: 'ask', reasoningEffort: 'auto', preferredModel: '', defaultModel: 'deepseek-flash', modelOptions: ['deepseek-flash'], hasConversation: true, workspace: '', workspaceOptions: [], orchestrationMode: 'single', queuedItems: [], commands: [], verification: null, usage: null, context: null, recoverable: null, selectedCheckpoint: null, workspaceDrift: false, uncertainOperation: false, conversationId: 1,
   onInput: noop, onMode: noop, onReasoningEffort: noop, onPreferredModel: noop, onSend: noop, onSteer: noop, onPromoteQueued: noop, onCancelQueued: noop, onStop: noop, onResume: noop, onAbandon: noop, onCheckpoint: noop, onNavigate: noop, onUploadFile: noop, onApprove: noop, onReject: noop, onClearError: noop, onChooseWorkspace: noop, onWorkspaceChange: noop, onOrchestrationMode: noop,
 }
 function render(overrides = {}) {
@@ -63,6 +63,68 @@ const populated = render({ messages: [{ id: 1, role: 'user', content: 'A real co
 assert.doesNotMatch(populated, /class="main-conversation-area is-empty"|conversation-brand/)
 assert.match(populated, /A real conversation remains visible\./)
 assert.match(populated, /data-composer-input="true"/)
+const artifactPath = '/api/artifacts/' + 'a'.repeat(64) + '/raw'
+const response = render({ messages: [{
+  id: 2, role: 'assistant', reasoning: '正在核对', content: '[报告.pdf](' + artifactPath + ') 后续正文',
+}] })
+assert.match(response, /正在核对/)
+assert.match(response, /后续正文/)
+assert.match(response, /aria-label="安全下载 报告.pdf"/)
+assert.doesNotMatch(response, /href="\/api\/artifacts\//, 'download stays behind the authenticated action')
+assert.match(response, /aria-label="对话记录"/)
+assert.doesNotMatch(response, /回到最新消息/, 'start following the latest reply')
+
+const { followConversation } = await import('../src/hooks/useConversationScroll.ts')
+const originalObserver = globalThis.ResizeObserver
+try {
+  let resize
+  const watched = new Set()
+  globalThis.ResizeObserver = class {
+    constructor(callback) { resize = callback }
+    observe(node) { watched.add(node) }
+    disconnect() { watched.clear() }
+  }
+  const view = Object.assign(new EventTarget(), { scrollHeight: 920, clientHeight: 200 })
+  let position = 0
+  Object.defineProperty(view, 'scrollTop', {
+    get() { return position },
+    set(top) { position = Math.min(top, view.scrollHeight - view.clientHeight) },
+  })
+  const feed = {}
+  const paused = []
+  const session = followConversation(view, feed, value => paused.push(value))
+  assert.deepEqual(watched, new Set([view, feed]))
+  assert.equal(view.scrollTop, 720)
+  view.scrollHeight += 40
+  resize()
+  assert.equal(view.scrollTop, 760)
+  view.scrollTop = 120
+  view.dispatchEvent(new Event('scroll'))
+  view.scrollHeight += 80
+  view.clientHeight -= 20
+  resize()
+  assert.equal(view.scrollTop, 120, 'preserve the reader position during streaming')
+  assert.deepEqual(paused, [true])
+  session.latest()
+  assert.equal(view.scrollTop, 860)
+  view.scrollTop = 600
+  view.dispatchEvent(new Event('scroll'))
+  view.scrollTop = 859.5
+  view.dispatchEvent(new Event('scroll'))
+  view.scrollHeight += 10
+  resize()
+  assert.equal(view.scrollTop, 870, 'returning to the end resumes following')
+  assert.deepEqual(paused, [true, false, true, false])
+  session.dispose()
+  assert.equal(watched.size, 0)
+  view.scrollTop = 0
+  view.dispatchEvent(new Event('scroll'))
+  assert.equal(paused.length, 4, 'the previous conversation cannot change the follow state')
+} finally {
+  if (originalObserver) globalThis.ResizeObserver = originalObserver
+  else delete globalThis.ResizeObserver
+}
+
 const busy = render({ busy: true, input: 'next task' })
 assert.match(busy, /正在处理当前任务/)
 assert.match(busy, /停止/)
