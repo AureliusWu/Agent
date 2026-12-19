@@ -5,7 +5,9 @@ import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { prerender } from 'react-dom/static'
 
+const loadedPanels = new Set()
 registerHooks({
   resolve(specifier, context, nextResolve) {
     if (specifier === '@tauri-apps/api/core') return { shortCircuit: true, url: 'data:text/javascript,export const invoke = () => { throw new Error("No native calls in layout test") }' }
@@ -18,6 +20,8 @@ registerHooks({
     return nextResolve(specifier, context)
   },
   load(url, context, nextLoad) {
+    const panel = url.match(/\/(\w+Panel)\.tsx$/)
+    if (panel) loadedPanels.add(panel[1])
     if (/\.(svg|png|webp|jpe?g)$/.test(url)) return { shortCircuit: true, format: 'module', source: `export default ${JSON.stringify(url)}` }
     if (url.endsWith('.css')) return { shortCircuit: true, format: 'module', source: 'export default {}' }
     if (url.startsWith('file:') && /\.(ts|tsx)$/.test(url)) {
@@ -29,6 +33,7 @@ registerHooks({
 
 globalThis.window = {}
 globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} }
+globalThis.sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} }
 globalThis.fetch = () => { throw new Error('Layout rendering must never call a model or service') }
 const { MainConversationArea } = await import('../src/components/chat/MainConversationArea.tsx')
 const { VoiceChatProvider } = await import('../src/components/chat/VoiceChatContext.tsx')
@@ -145,3 +150,28 @@ assert.equal((runtimeSource.match(/orchestration_mode: orchestrationMode/g) || [
 const source = readFileSync(new URL('../src/components/chat/MainConversationArea.tsx', import.meta.url), 'utf8')
 assert.equal((source.match(/<Composer\s/g) || []).length, 1, 'keep the same Composer instance while the conversation leaves its empty state')
 console.log('Chat home layout, toolbar order, stable composer, safe attachment buttons and existing conversation controls passed')
+
+// The chat entry and secondary shell must not evaluate inactive pages.
+const { SecondaryPage } = await import('../src/components/secondary/SecondaryPage.tsx')
+const screens = {
+  projects: 'ProjectsPanel', search: 'SearchPanel', memory: 'MemoryPanel',
+  usage: 'UsagePanel', files: 'FilesPanel', models: 'ModelSettingsPanel',
+  extensions: 'ExtensionsPanel', audit: 'AuditPanel', settings: 'AboutPanel',
+}
+for (const [view, expected] of Object.entries(screens)) {
+  assert.equal(loadedPanels.has(expected), false, expected + ' was evaluated too early')
+  const { prelude } = await prerender(createElement(SecondaryPage, {
+    view, conversations: [], active: null, workspace: '', mode: 'ask',
+    searchQuery: 'query-fixture', memoryFocus: { query: '', id: '' },
+    buildInfo: { consistency: {}, react: { release_status: {}, component_build_ids: {}, product_version: 'test' } },
+    apiOnline: false, apiAddress: '', onNavigate: noop, onSelectConversation: noop,
+    onOpenProject: noop, onOpenLongTermMemory: noop,
+  }), { progressiveChunkSize: 1024 * 1024 })
+  const html = await new Response(prelude).text()
+  assert.ok(loadedPanels.has(expected), expected + ' did not load on demand')
+  assert.match(html, /返回对话/)
+  assert.doesNotMatch(html, /正在打开页面|此页面暂时无法打开|<template/, view)
+  if (view === 'search') assert.match(html, /query-fixture/)
+  if (view === 'settings') assert.match(html, /完整构建信息/)
+}
+console.log('All nine secondary pages load on demand, with independent navigation back to chat')

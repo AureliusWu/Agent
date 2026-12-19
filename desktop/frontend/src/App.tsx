@@ -1,6 +1,6 @@
 /* oxlint-disable react-hooks/exhaustive-deps */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft } from 'lucide-react'
+import { SecondaryPage } from './components/secondary/SecondaryPage'
 import { api, apiFetch, clearDesktopApiCache, getApiBase, getConfiguredApiAddress } from './api'
 import { ACTIVE_CONVERSATION_KEY, MODE_KEY, ORCHESTRATION_KEY, SIDEBAR_KEY, WORKSPACE_KEY, savedMode, savedOrchestrationMode } from './constants'
 import { getDesktopBackendStatus, restartDesktopBackend } from './desktopRuntime'
@@ -8,21 +8,12 @@ import type { DesktopBackendHealth } from './desktopRuntime'
 import { useAgentChat } from './hooks/useAgentChat'
 import { useMediaQuery } from './hooks/useMediaQuery'
 import { useBuildInfo } from './buildInfo'
-import { AboutPanel } from './components/settings/AboutPanel'
-import { AuditPanel } from './components/settings/AuditPanel'
 import { ChatView } from './components/chat/ChatView'
 import { VoiceChatProvider } from './components/chat/VoiceChatContext'
 import { CollapsibleSidebar } from './components/shared/CollapsibleSidebar'
 import { DesktopStatusBar } from './components/shared/DesktopStatusBar'
-import { ExtensionsPanel } from './components/settings/ExtensionsPanel'
-import { FilesPanel } from './components/workspace/FilesPanel'
 import { RightWorkbench } from './components/workspace/RightWorkbench'
-import { MemoryPanel } from './components/memory/MemoryPanel'
-import { ModelSettingsPanel } from './components/settings/ModelSettingsPanel'
-import { ProjectsPanel } from './components/workspace/ProjectsPanel'
-import { SearchPanel } from './components/workspace/SearchPanel'
 import { TopHeader } from './components/shared/TopHeader'
-import { UsagePanel } from './components/providers/UsagePanel'
 import type { Conversation, OrchestrationMode, PermissionMode, ProviderPolicy, View } from './types'
 import { availableChatModels } from './shared/modelSettings'
 import { ConversationPermissionQueue } from './shared/conversationActions'
@@ -320,24 +311,6 @@ function App() {
     }
   }
 
-  const secondaryContent = view === 'search'
-    ? <SearchPanel conversations={conversations} workspace={workspace} initialQuery={searchQuery} onSelectConversation={selectConversation} onNavigate={navigate} onOpenLongTermMemory={openLongTermMemory} />
-    : view === 'projects'
-      ? <ProjectsPanel conversations={conversations} onOpen={openProject} />
-    : view === 'memory'
-      ? <MemoryPanel workspace={workspace} initialQuery={memoryFocus.query} focusMemoryId={memoryFocus.id} />
-      : view === 'usage'
-        ? <UsagePanel />
-      : view === 'files'
-        ? <FilesPanel active={active} workspace={workspace} mode={mode} />
-        : view === 'models'
-          ? <ModelSettingsPanel />
-        : view === 'extensions'
-          ? <ExtensionsPanel workspace={workspace} conversationId={active?.id || null} onChanged={() => undefined} />
-          : view === 'audit'
-            ? <AuditPanel />
-            : <AboutPanel buildInfo={buildInfo} apiOnline={apiOnline} apiAddress={apiAddress} workspace={workspace} />
-
   return <div className="app-shell">
     <TopHeader sidebarExpanded={sidebarExpanded} rightPanelOpen={rightPanelOpen} onToggleSidebar={toggleSidebar} onToggleSummary={() => setRightPanelOpen(value => !value)} onNewConversation={() => { void createConversation() }} onNavigate={navigate} />
     {buildInfo.environment === 'Desktop' && (!apiOnline || !backendHealth?.ready || restartingBackend) && <DesktopStatusBar version={buildInfo.version} model={chat.preferredModel || defaultModel} busy={chat.busy} health={backendHealth} restarting={restartingBackend} onRestart={restartCore} />}
@@ -345,7 +318,13 @@ function App() {
       <CollapsibleSidebar open={sidebarExpanded} view={view} conversations={conversations} active={active} buildInfo={buildInfo} onClose={toggleSidebar} onNew={() => { void createConversation('') }} onNavigate={navigate} onSelect={selectConversation} onRename={renameConversation} onDelete={removeConversation} />
       <main className="main-area">
         <VoiceChatProvider value={{ conversationId: active?.id || null, boundVoiceSessionId: chat.lastBoundVoiceSessionId, onInterruptTts: chat.interruptTts, onTranscript: chat.acceptVoiceTranscription, onDiscardTranscript: chat.discardVoiceTranscription }}>
-        {view === 'chat' ? <ChatView reasoningProvider={providerPolicy?.provider} workspace={workspace} workspaceOptions={workspaceOptions} onChooseWorkspace={() => { void chooseWorkspace() }} onWorkspaceChange={value => { void switchWorkspace(value) }} orchestrationMode={orchestrationMode} onOrchestrationMode={changeOrchestrationMode} messages={chat.messages} pending={chat.pending} runtimeEvents={chat.runtimeEvents} verification={chat.verification} usage={chat.usage} context={chat.context} recoverable={chat.recoverable} selectedCheckpoint={chat.selectedCheckpoint} workspaceDrift={chat.workspaceDrift} uncertainOperation={chat.uncertainOperation} reviewStatus={chat.reviewStatus} input={chat.input} busy={chat.busy} stopState={chat.stopState} error={chat.error} mode={mode} reasoningEffort={chat.reasoningEffort} preferredModel={chat.preferredModel} defaultModel={defaultModel} modelOptions={modelOptions} hasConversation={Boolean(active)} queuedItems={chat.queued} commands={chat.commands} conversationId={active?.id ?? null} onInput={chat.setInput} onMode={changeMode} onReasoningEffort={chat.setReasoningEffort} onPreferredModel={chat.setPreferredModel} onSend={() => chat.send()} onSteer={() => chat.steer()} onPromoteQueued={chat.promoteQueued} onCancelQueued={chat.cancelQueued} onStop={chat.stopTask} onResume={chat.resumeTask} onAbandon={chat.abandonRecovery} onCheckpoint={chat.setSelectedCheckpoint} onNavigate={navigate} onUploadFile={uploadFile} onApprove={chat.approve} onReject={chat.rejectPending} onClearError={() => chat.setError('')} /> : <section className="secondary-page"><button className="back-to-chat" onClick={() => navigate('chat')}><ArrowLeft size={16} />返回对话</button>{secondaryContent}</section>}
+        {view === 'chat' ? <ChatView reasoningProvider={providerPolicy?.provider} workspace={workspace} workspaceOptions={workspaceOptions} onChooseWorkspace={() => { void chooseWorkspace() }} onWorkspaceChange={value => { void switchWorkspace(value) }} orchestrationMode={orchestrationMode} onOrchestrationMode={changeOrchestrationMode} messages={chat.messages} pending={chat.pending} runtimeEvents={chat.runtimeEvents} verification={chat.verification} usage={chat.usage} context={chat.context} recoverable={chat.recoverable} selectedCheckpoint={chat.selectedCheckpoint} workspaceDrift={chat.workspaceDrift} uncertainOperation={chat.uncertainOperation} reviewStatus={chat.reviewStatus} input={chat.input} busy={chat.busy} stopState={chat.stopState} error={chat.error} mode={mode} reasoningEffort={chat.reasoningEffort} preferredModel={chat.preferredModel} defaultModel={defaultModel} modelOptions={modelOptions} hasConversation={Boolean(active)} queuedItems={chat.queued} commands={chat.commands} conversationId={active?.id ?? null} onInput={chat.setInput} onMode={changeMode} onReasoningEffort={chat.setReasoningEffort} onPreferredModel={chat.setPreferredModel} onSend={() => chat.send()} onSteer={() => chat.steer()} onPromoteQueued={chat.promoteQueued} onCancelQueued={chat.cancelQueued} onStop={chat.stopTask} onResume={chat.resumeTask} onAbandon={chat.abandonRecovery} onCheckpoint={chat.setSelectedCheckpoint} onNavigate={navigate} onUploadFile={uploadFile} onApprove={chat.approve} onReject={chat.rejectPending} onClearError={() => chat.setError('')} /> : (
+          <SecondaryPage
+            view={view} conversations={conversations} active={active} workspace={workspace} mode={mode}
+            searchQuery={searchQuery} memoryFocus={memoryFocus} buildInfo={buildInfo} apiOnline={apiOnline} apiAddress={apiAddress}
+            onNavigate={navigate} onSelectConversation={selectConversation} onOpenProject={openProject} onOpenLongTermMemory={openLongTermMemory}
+          />
+        )}
         </VoiceChatProvider>
       </main>
       <RightWorkbench open={rightPanelOpen} active={active} workspace={workspace} mode={mode} context={chat.context} busy={chat.busy} pendingCount={chat.pending.length} recoverable={Boolean(chat.recoverable)} messageCount={chat.messages.length} runtimeEvents={chat.runtimeEvents} verification={chat.verification} onClose={() => setRightPanelOpen(false)} onNavigate={navigate} onCompact={chat.compactContext} onChooseWorkspace={() => { void chooseWorkspace() }} onOpenAttentionTask={target => { void openAttentionTask(target) }} />
