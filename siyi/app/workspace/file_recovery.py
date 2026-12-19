@@ -7,6 +7,7 @@ last copy; retention/cleanup is a separate, explicitly authorized operation.
 """
 from __future__ import annotations
 
+import base64
 import copy
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -226,17 +227,31 @@ def checked_path(root: Path, relative: str) -> Path:
     return path
 
 
+def _journal_path(folder: Path, name: str, kind: str, nonce: uuid.UUID) -> Path:
+    """Keep the entire UUID and the checked parent when a Windows leaf is too long."""
+    path = folder / name
+    # Win32 counts UTF-16 code units including the terminating NUL. Use the
+    # existing names whenever possible so retained copies stay recognizable.
+    if os.name != "nt" or len(str(path.absolute()).encode("utf-16-le", "surrogatepass")) < 2 * wintypes.MAX_PATH:
+        return path
+    token = base64.urlsafe_b64encode(nonce.bytes).decode("ascii").rstrip("=")
+    return folder / f".{kind}-{token}"
+
+
 def write_manifest(folder: Path, manifest: dict[str, Any]) -> None:
-    temporary = folder / f".manifest-{uuid.uuid4().hex}.tmp"
+    nonce = uuid.uuid4()
+    temporary = _journal_path(folder, f".manifest-{nonce.hex}.tmp", "m", nonce)
+    # Never remove another writer's file if exclusive creation failed.
+    handle = temporary.open("x", encoding="utf-8")
     try:
-        with temporary.open("x", encoding="utf-8") as handle:
+        with handle:
             json.dump(manifest, handle, ensure_ascii=False, indent=2)
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(temporary, folder / "manifest.json")
-    finally:
-        if temporary.exists():
-            temporary.unlink()
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
 
 
 def _valid_state(state: Any) -> bool:
@@ -497,9 +512,9 @@ def _restore_pinned_entry(root: Path, folder: Path, entry: dict[str, Any], expec
                           authority_check: Callable[[], None] | None = None) -> dict[str, Any]:
     target = checked_path(root, entry["path"])
     backup = _verify_backup(root, folder, entry)
-    nonce = uuid.uuid4().hex
-    staged = folder / f"recovery-staged-{nonce}"
-    displaced = folder / f"recovery-displaced-{nonce}"
+    nonce = uuid.uuid4()
+    staged = _journal_path(folder, f"recovery-staged-{nonce.hex}", "s", nonce)
+    displaced = _journal_path(folder, f"recovery-displaced-{nonce.hex}", "d", nonce)
     restored_state = {"exists": False, "type": None, "size": 0, "sha256": None}
     if backup:
         require_disk_space(folder, state_bytes(entry["before"]))
